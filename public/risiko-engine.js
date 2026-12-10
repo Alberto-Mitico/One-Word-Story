@@ -15,17 +15,21 @@
 
   R.mt = (G, m) => m.t == 'c' ? 'Conquista ' + KN[m.c[0]] + ' e ' + KN[m.c[1]] : m.t == 'd' ? 'Distruggi ' + G.p[m.p].name + ' (se lo elimina un altro: conquista 24 territori)' : 'Conquista 24 territori';
 
-  R.newGame = (n, d, name) => {
+  R.newGame = (n, d, names) => {
     const C = ['#8b3a1e', '#2f5d8a', '#3f7a4a', '#c8952a', '#6b3f7a', '#5a6b6b'], B = ['Marco', 'Giulia', 'Luca', 'Sara', 'Elia'],
+      H = [].concat(names),
       ms = sh([{ t: 'c', c: [0, 3] }, { t: 'c', c: [0, 5] }, { t: 'c', c: [4, 1] }, { t: 'c', c: [4, 3] }, { t: 'n' }, { t: 'd' }, { t: 'd' }]),
-      p = Array.from({ length: n }, (_, i) => ({ id: i, name: i ? B[i - 1] + ' (bot)' : name, bot: !!i, col: C[i], alive: 1, m: ms[i] }));
+      p = Array.from({ length: n }, (_, i) => ({ id: i, name: i < H.length ? H[i] : B[i - H.length] + ' (bot)', bot: i >= H.length, col: C[i], alive: 1, m: ms[i] }));
     p.forEach(q => { if (q.m.t == 'd') q.m = { t: 'd', p: sh(p.filter(x => x != q))[0].id }; });
-    const G = { p, d, o: [], a: N.map(() => 1), cur: 0, ph: 'r', st: 0, win: null, log: [] };
+    const G = { p, d, o: [], a: N.map(() => 1), cur: 0, ph: 'r', st: 0, win: null, log: [], you: 0 };
     sh(N.map((_, i) => i)).forEach((t, k) => G.o[t] = k % n);
     for (let q = 0; q < n; q++) { const m = own(G, q); for (let l = 35 - 5 * (n - 3) - m.length; l > 0; l--) G.a[m[Math.random() * m.length | 0]]++; }
     G.cur = Math.random() * n | 0; G.st = rf(G, G.cur); G.log.push('Inizia ' + p[G.cur].name);
     return G;
   };
+
+  // Vista per un giocatore: vede solo la propria missione (quella del vincitore a fine partita)
+  R.view = (G, id) => ({ ...G, you: id, p: G.p.map(q => ({ ...q, m: q.id == id || G.win == q.id ? q.m : null })) });
 
   R.place = (G, t) => { if (G.ph == 'r' && G.o[t] == G.cur && G.st > 0) { G.a[t]++; if (!--G.st) G.ph = 'a'; } };
 
