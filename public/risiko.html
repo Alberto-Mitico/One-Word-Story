@@ -25,7 +25,12 @@ button{font:inherit;font-size:12px;background:var(--ink);color:var(--paper);bord
 button:hover:not(:disabled){background:var(--gold);color:var(--ink)}
 button:disabled{opacity:.4;cursor:default}
 .soon{border:2px dashed var(--muted);border-radius:3px;padding:12px;margin-top:18px;color:var(--muted)}
-svg{width:100%;height:auto;display:block;background:var(--paper);border:2px solid var(--ink);border-radius:2px}
+canvas{width:100%;height:auto;display:block;background:#c9d3d0;border:2px solid var(--ink);border-radius:2px;cursor:pointer}
+#hv{min-height:22px;margin:6px 0;color:var(--muted);font-size:12px}
+#la{margin:10px 0;padding:10px 12px;background:var(--paper);border:2px solid var(--ink);border-radius:2px;min-height:46px;font-weight:500}
+.chips{display:flex;gap:6px}.chips span{flex:1;text-align:center;padding:5px;border:2px solid var(--ink);border-radius:2px;font-size:11px;text-transform:uppercase;letter-spacing:.1em;opacity:.4}
+.chips .on{background:var(--ink);color:var(--paper);opacity:1}
+.pl span{border:2px solid;padding:2px 8px;border-radius:2px;font-size:12px}
 .pl{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px}
 .pl .on{text-decoration:underline}.pl .off{opacity:.4;text-decoration:line-through}
 #st{margin:10px 0;font-weight:500}
@@ -72,11 +77,13 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 
 <section class="p" id="g" hidden>
   <div class="pl" id="pl"></div>
-  <svg id="m" viewBox="20 10 900 470" role="img" aria-label="Mappa del mondo"></svg>
-  <div id="st"></div>
+  <canvas id="m" width="920" height="470" aria-label="Mappa del mondo"></canvas><div id="hv">&nbsp;</div>
+  <div class="chips" id="ch"></div><div id="la"></div><div id="st"></div>
   <button id="nx" onclick="nx()"></button>
   <details><summary>La tua missione segreta</summary><p id="ms"></p></details>
   <div id="lg"></div>
+  <label for="sp">Velocità dei bot (contro i bot da soli)</label>
+  <select id="sp"><option value="2000">Lenta</option><option value="1200" selected>Normale</option><option value="500">Veloce</option></select>
   <button id="rs" onclick="net?net.emit('reset'):location.reload()" hidden>Nuova partita</button>
 </section>
 </div>
@@ -86,7 +93,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 <script>
 const $=id=>document.getElementById(id);let G,sel=null,T,net=null,mine;const go=(k,a,b)=>net?net.emit(k,b==null?a:[a,b]):RS[k](G,a,b);
 function start(){G=RS.newGame(+$('n').value,+$('d').value,'Tu');$('s').hidden=true;$('g').hidden=false;if(net){net.disconnect();net=null}draw();loop()}
-function loop(){if(net||G.win!=null||!G.p[G.cur].bot)return;clearTimeout(T);T=setTimeout(()=>{RS.bot(G);draw();loop()},800)}
+function loop(){if(net||G.win!=null||!G.p[G.cur].bot)return;clearTimeout(T);T=setTimeout(()=>{RS.botStep(G);draw();loop()},+$('sp').value)}
 function nx(){net?net.emit('next'):RS.next(G);sel=null;draw();loop()}
 function hit(i){
   if(G.win!=null||G.cur!=G.you)return;
@@ -101,21 +108,59 @@ function hit(i){
   }
   draw();loop();
 }
-$('m').onclick=e=>{const g=e.target.closest('g');if(g)hit(+g.dataset.i)};
+const W=920,H=470,cv=$('m'),cx=cv.getContext('2d'),X=RS.X,ID=new Uint8Array(W*H).fill(255),BD=new Uint8Array(W*H),
+LD=[[[4],[285,22,355,18,375,45,345,70,300,65]],
+[[0,1,2,3,5,6,7,8],[25,45,110,35,200,40,265,70,330,85,335,150,290,165,275,205,255,230,230,255,215,290,190,285,165,255,130,215,110,195,110,160,70,120,25,110]],
+[[9,10,11,12],[215,285,260,290,320,310,350,345,335,385,290,415,275,455,250,455,235,415,215,375,205,330]],
+[[13],[378,58,412,52,425,75,405,92,380,85]],[[15],[372,110,402,108,412,140,395,162,370,150]],
+[[14,16,17,18,19],[440,55,495,45,530,65,540,90,600,90,615,130,600,170,560,205,520,225,455,225,380,215,375,170,430,150,445,110]],
+[[20,21,22,23,24],[385,265,435,255,470,235,515,235,540,262,545,305,530,345,510,390,500,450,465,455,445,420,450,380,420,350,390,320,375,290]],
+[[25],[535,415,562,412,570,445,555,468,538,455]],
+[[26,27,28,29,30,31,33,34,35,36,37],[525,95,560,70,640,60,700,35,790,30,850,35,905,50,910,100,865,125,835,165,810,205,785,225,760,255,745,300,725,320,705,295,680,290,655,300,635,285,610,260,580,265,535,255,550,225,600,205,600,165,560,150,550,115]],
+[[32],[860,140,895,142,905,175,885,198,862,180]],[[38],[735,335,785,332,795,365,770,380,738,370]],[[39],[820,338,880,332,895,360,865,378,825,368]],
+[[40,41],[770,395,830,390,890,395,910,425,895,455,835,460,780,452,765,425]]];
+(()=>{LD.forEach(l=>{const xs=l[1].filter((_,k)=>k%2==0),ys=l[1].filter((_,k)=>k%2);l.b=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)]});
+const inP=(p,x,y)=>{let c=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if((p[i+1]>y)!=(p[j+1]>y)&&x<(p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i])c=!c;return c};
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)for(const l of LD)if(x>=l.b[0]&&x<=l.b[1]&&y>=l.b[2]&&y<=l.b[3]&&inP(l[1],x,y)){let n=1e9;l[0].forEach(s=>{const e=(X[2*s]-x)**2+(X[2*s+1]-y)**2;if(e<n){n=e;ID[y*W+x]=s}});break}
+for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){const i=y*W+x;if(ID[i]!=ID[i+1]||ID[i]!=ID[i+W])BD[i]=1}})();
+const at=e=>{const r=cv.getBoundingClientRect(),v=ID[((e.clientY-r.top)*H/r.height|0)*W+((e.clientX-r.left)*W/r.width|0)];return v==255?-1:v};
+cv.onclick=e=>{const i=at(e);if(i>=0&&G)hit(i)};
+cv.onmousemove=e=>{const i=at(e);$('hv').textContent=!G||i<0?'\u00a0':RS.N[i]+' · '+G.p[G.o[i]].name+' · '+G.a[i]+' armate'};
 function draw(){
-  const{p,o,a}=G,X=RS.X;let s='';if(sel!=null&&(o[sel]!=G.cur||a[sel]<2))sel=null;$('ms').textContent=RS.mt(G,p[G.you].m);
-  RS.A.forEach((l,i)=>l.forEach(j=>{if(j>i&&Math.abs(X[2*i]-X[2*j])<600)s+=`<line x1="${X[2*i]}" y1="${X[2*i+1]}" x2="${X[2*j]}" y2="${X[2*j+1]}" stroke="#8a7d68" opacity=".5"/>`}));
-  a.forEach((n,i)=>{const c=p[o[i]].col;s+=`<g data-i="${i}" style="cursor:pointer"><circle cx="${X[2*i]}" cy="${X[2*i+1]}" r="${i==sel?24:20}" fill="${c}" stroke="#1a1208" stroke-width="2"/><text x="${X[2*i]}" y="${X[2*i+1]}" text-anchor="middle" dy=".35em" font-size="15" fill="${c=='#c8952a'?'#1a1208':'#fff'}" pointer-events="none">${n}</text><title>${RS.N[i]} (${p[o[i]].name})</title></g>`});
-  $('m').innerHTML=s;
-  $('pl').innerHTML=p.map(q=>`<span class="${q.alive?(q.id==G.cur?'on':''):'off'}" style="color:${q.col}">■ ${q.name}: ${o.filter(x=>x==q.id).length}</span>`).join('');
-  const me=p[G.cur],bot=me.bot;let t,b='',dis=true;
+  const{p,o,a}=G,L=G.last,P=i=>[X[2*i],X[2*i+1]];
+  if(sel!=null&&(o[sel]!=G.cur||a[sel]<2))sel=null;
+  $('ms').textContent=RS.mt(G,p[G.you].m);
+  const rg=h=>[1,3,5].map(k=>parseInt(h.substr(k,2),16)),mx=(c,d,t)=>c.map((v,k)=>v*(1-t)+d[k]*t|0),
+    tg=sel==null?[]:RS.A[sel].filter(j=>G.ph=='a'?o[j]!=G.cur:o[j]==G.cur),
+    PAL=a.map((_,i)=>{let c=mx(rg(p[o[i]].col),[245,240,232],.15);return i==sel?mx(c,[255,255,255],.5):tg.includes(i)?mx(c,[255,255,255],.3):c}),
+    BC=[26,18,8],SC=[201,211,208],im=cx.createImageData(W,H),d=im.data;
+  for(let i=0;i<W*H;i++){const v=ID[i],c=BD[i]?BC:v==255?SC:PAL[v];d[4*i]=c[0];d[4*i+1]=c[1];d[4*i+2]=c[2];d[4*i+3]=255}
+  cx.putImageData(im,0,0);
+  const ring=(i,c)=>{cx.beginPath();cx.arc(...P(i),22,0,7);cx.lineWidth=4;cx.strokeStyle=c;cx.stroke()};
+  tg.forEach(i=>ring(i,'#c8952a'));if(sel!=null)ring(sel,'#fff');
+  if(L&&(L.k=='a'||L.k=='f')){
+    const[x0,y0]=P(L.f),[x1,y1]=P(L.t),g=Math.atan2(y1-y0,x1-x0),tx=x1-15*Math.cos(g),ty=y1-15*Math.sin(g);
+    [['#1a1208',7],['#c8952a',3.5]].forEach(([c,w])=>{cx.strokeStyle=c;cx.lineWidth=w;cx.beginPath();cx.moveTo(x0,y0);cx.lineTo(tx,ty);cx.stroke()});
+    cx.fillStyle='#c8952a';cx.strokeStyle='#1a1208';cx.lineWidth=2;cx.beginPath();cx.moveTo(tx,ty);
+    cx.lineTo(tx-16*Math.cos(g-.4),ty-16*Math.sin(g-.4));cx.lineTo(tx-16*Math.cos(g+.4),ty-16*Math.sin(g+.4));cx.closePath();cx.fill();cx.stroke();
+    ring(L.f,'#fff');ring(L.t,L.won?'#c8952a':'#8b3a1e');
+  }
+  if(L&&L.k=='r')L.ts.forEach(([i])=>ring(i,'#fff'));
+  cx.textAlign='center';cx.textBaseline='middle';
+  a.forEach((n,i)=>{const[x,y]=P(i);cx.beginPath();cx.arc(x,y,i==sel?16:13,0,7);cx.fillStyle='#f5f0e8';cx.fill();cx.lineWidth=2;cx.strokeStyle='#1a1208';cx.stroke();cx.fillStyle='#1a1208';cx.font='500 14px "DM Mono",monospace';cx.fillText(n,x,y+1)});
+  if(L&&L.k=='r'){cx.font='500 15px "DM Mono",monospace';cx.lineWidth=4;cx.strokeStyle='#1a1208';cx.fillStyle='#fff';L.ts.forEach(([i,n])=>{const[x,y]=P(i);cx.strokeText('+'+n,x,y-27);cx.fillText('+'+n,x,y-27)})}
+  const tot=p.map(q=>a.reduce((s,n,i)=>s+(o[i]==q.id?n:0),0)),me=p[G.cur];
+  $('pl').innerHTML=p.map(q=>`<span class="${q.alive?'':'off'}" style="border-color:${q.col};${q.id==G.cur?'background:'+q.col+';color:'+(q.col=='#c8952a'?'#1a1208':'#fff'):''}">${q.id==G.cur?'▶ ':''}${q.name}: ${o.filter(x=>x==q.id).length} terr., ${tot[q.id]} arm.</span>`).join('');
+  $('ch').innerHTML=[['r','Rinforzi'],['a','Attacco'],['f','Spostamento']].map(([k,t])=>`<span class="${G.ph==k?'on':''}">${t}</span>`).join('');
+  $('la').innerHTML=L?`<b style="color:${p[L.w].col}">■</b> ${RS.lt(G)}`:'La partita è iniziata.';
+  let t,b='',dis=true;
   if(G.win!=null){t='Vittoria di '+p[G.win].name+'! Missione: '+RS.mt(G,p[G.win].m);$('rs').hidden=false}
-  else if(G.cur!=G.you)t='Turno di '+me.name+'…';
+  else if(G.cur!=G.you)t='Turno di '+me.name+'… segui le sue mosse nel riquadro e sulla mappa.';
   else if(G.ph=='r')t='Tocca a te. Rinforzi da piazzare: '+G.st+'. Tocca un tuo territorio per aggiungere un’armata.';
-  else if(G.ph=='a'){t='Attacco: scegli un tuo territorio con almeno 2 armate, poi un territorio nemico confinante.'+(sel!=null?' Da: '+RS.N[sel]+'.':'');b='Vai allo spostamento';dis=false}
+  else if(G.ph=='a'){t='Attacco: scegli un tuo territorio con almeno 2 armate, poi un territorio nemico confinante (cerchio dorato).'+(sel!=null?' Da: '+RS.N[sel]+'.':'');b='Vai allo spostamento';dis=false}
   else{t='Spostamento: sposta 1 armata tra territori tuoi confinanti (chiude il turno).';b='Fine turno';dis=false}
   $('st').textContent=t;$('nx').textContent=b;$('nx').disabled=dis;$('nx').hidden=!b;
-  $('lg').innerHTML=G.log.slice(-5).reverse().join('<br>');
+  $('lg').innerHTML=G.log.slice(-6).reverse().map(x=>'• '+x).join('<br>');
 }
 function join(){
   const nm=$('nm').value.trim();if(!nm)return;
