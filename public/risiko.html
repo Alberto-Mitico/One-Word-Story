@@ -20,7 +20,7 @@ header p{color:var(--muted)}
 .p{background:var(--cream);border:2px solid var(--ink);border-radius:3px;box-shadow:6px 6px 0 var(--ink);padding:18px;margin:24px 0;animation:slideUp .4s ease}
 .p h2{font-family:'Playfair Display',serif;font-size:22px;margin-bottom:10px}
 label{display:block;margin:12px 0 4px;color:var(--muted)}
-select{font:inherit;width:100%;padding:9px;background:var(--paper);border:2px solid var(--ink);border-radius:2px;color:var(--ink)}
+select,input{font:inherit;width:100%;padding:9px;background:var(--paper);border:2px solid var(--ink);border-radius:2px;color:var(--ink)}
 button{font:inherit;font-size:12px;background:var(--ink);color:var(--paper);border:0;border-radius:2px;padding:11px 18px;text-transform:uppercase;letter-spacing:.14em;cursor:pointer;margin-top:14px}
 button:hover:not(:disabled){background:var(--gold);color:var(--ink)}
 button:disabled{opacity:.4;cursor:default}
@@ -33,7 +33,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--rust)}
 #lg{margin-top:10px;color:var(--muted);font-size:12px}
 @keyframes slideUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.p{animation:none}}
-button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -52,7 +52,22 @@ button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px soli
   <label for="d">Difficoltà dei bot</label>
   <select id="d"><option value="0">Facile</option><option value="1" selected>Media</option><option value="2">Difficile</option></select>
   <button onclick="start()">Inizia partita</button>
-  <div class="soon">Partita online con gli amici: in arrivo.</div>
+  <h2 style="margin-top:22px">Online con gli amici</h2>
+  <label for="nm">Il tuo nome</label>
+  <input id="nm" maxlength="16" autocomplete="off">
+  <button id="jb" onclick="join()">Entra nella stanza</button>
+  <div id="lb" hidden>
+    <p id="lp"></p>
+    <div id="hc" hidden>
+      <label for="on">Giocatori in totale (i posti liberi li prendono i bot)</label>
+      <select id="on"><option>3</option><option>4</option><option selected>5</option><option>6</option></select>
+      <label for="od">Difficoltà dei bot</label>
+      <select id="od"><option value="0">Facile</option><option value="1" selected>Media</option><option value="2">Difficile</option></select>
+      <button onclick="net.emit('start',{n:+$('on').value,d:+$('od').value})">Avvia partita</button>
+    </div>
+    <div class="soon" id="hw" hidden>In attesa che il primo giocatore entrato avvii la partita.</div>
+  </div>
+  <p id="oe" style="color:var(--rust)"></p>
 </section>
 
 <section class="p" id="g" hidden>
@@ -62,45 +77,63 @@ button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px soli
   <button id="nx" onclick="nx()"></button>
   <details><summary>La tua missione segreta</summary><p id="ms"></p></details>
   <div id="lg"></div>
-  <button id="rs" onclick="location.reload()" hidden>Nuova partita</button>
+  <button id="rs" onclick="net?net.emit('reset'):location.reload()" hidden>Nuova partita</button>
 </section>
 </div>
 
+<script src="/socket.io/socket.io.js"></script>
 <script src="risiko-engine.js"></script>
 <script>
-const $=id=>document.getElementById(id);let G,sel=null,T;
-function start(){G=RS.newGame(+$('n').value,+$('d').value,'Tu');$('s').hidden=true;$('g').hidden=false;$('ms').textContent=RS.mt(G,G.p[0].m);draw();loop()}
-function loop(){if(G.win!=null||!G.p[G.cur].bot)return;clearTimeout(T);T=setTimeout(()=>{RS.bot(G);draw();loop()},800)}
-function nx(){RS.next(G);sel=null;draw();loop()}
+const $=id=>document.getElementById(id);let G,sel=null,T,net=null,mine;const go=(k,a,b)=>net?net.emit(k,b==null?a:[a,b]):RS[k](G,a,b);
+function start(){G=RS.newGame(+$('n').value,+$('d').value,'Tu');$('s').hidden=true;$('g').hidden=false;if(net){net.disconnect();net=null}draw();loop()}
+function loop(){if(net||G.win!=null||!G.p[G.cur].bot)return;clearTimeout(T);T=setTimeout(()=>{RS.bot(G);draw();loop()},800)}
+function nx(){net?net.emit('next'):RS.next(G);sel=null;draw();loop()}
 function hit(i){
-  if(G.win!=null||G.p[G.cur].bot)return;
+  if(G.win!=null||G.cur!=G.you)return;
   const o=G.o[i],me=G.cur;
-  if(G.ph=='r'){if(o==me)RS.place(G,i)}
+  if(G.ph=='r'){if(o==me)go('place',i)}
   else if(G.ph=='a'){
     if(o==me&&G.a[i]>1)sel=i;
-    else if(sel!=null&&o!=me&&RS.A[sel].includes(i)){RS.attack(G,sel,i);if(G.o[i]==me||G.a[sel]<2)sel=null}
+    else if(sel!=null&&o!=me&&RS.A[sel].includes(i)){go('attack',sel,i)}
   }else{
     if(sel==null){if(o==me&&G.a[i]>1)sel=i}
-    else{if(o==me&&RS.A[sel].includes(i))RS.fortify(G,sel,i);sel=null}
+    else{if(o==me&&RS.A[sel].includes(i))go('fortify',sel,i);sel=null}
   }
   draw();loop();
 }
 $('m').onclick=e=>{const g=e.target.closest('g');if(g)hit(+g.dataset.i)};
 function draw(){
-  const{p,o,a}=G,X=RS.X;let s='';
+  const{p,o,a}=G,X=RS.X;let s='';if(sel!=null&&(o[sel]!=G.cur||a[sel]<2))sel=null;$('ms').textContent=RS.mt(G,p[G.you].m);
   RS.A.forEach((l,i)=>l.forEach(j=>{if(j>i&&Math.abs(X[2*i]-X[2*j])<600)s+=`<line x1="${X[2*i]}" y1="${X[2*i+1]}" x2="${X[2*j]}" y2="${X[2*j+1]}" stroke="#8a7d68" opacity=".5"/>`}));
   a.forEach((n,i)=>{const c=p[o[i]].col;s+=`<g data-i="${i}" style="cursor:pointer"><circle cx="${X[2*i]}" cy="${X[2*i+1]}" r="${i==sel?24:20}" fill="${c}" stroke="#1a1208" stroke-width="2"/><text x="${X[2*i]}" y="${X[2*i+1]}" text-anchor="middle" dy=".35em" font-size="15" fill="${c=='#c8952a'?'#1a1208':'#fff'}" pointer-events="none">${n}</text><title>${RS.N[i]} (${p[o[i]].name})</title></g>`});
   $('m').innerHTML=s;
   $('pl').innerHTML=p.map(q=>`<span class="${q.alive?(q.id==G.cur?'on':''):'off'}" style="color:${q.col}">■ ${q.name}: ${o.filter(x=>x==q.id).length}</span>`).join('');
   const me=p[G.cur],bot=me.bot;let t,b='',dis=true;
   if(G.win!=null){t='Vittoria di '+p[G.win].name+'! Missione: '+RS.mt(G,p[G.win].m);$('rs').hidden=false}
-  else if(bot)t='Turno di '+me.name+'…';
+  else if(G.cur!=G.you)t='Turno di '+me.name+'…';
   else if(G.ph=='r')t='Tocca a te. Rinforzi da piazzare: '+G.st+'. Tocca un tuo territorio per aggiungere un’armata.';
   else if(G.ph=='a'){t='Attacco: scegli un tuo territorio con almeno 2 armate, poi un territorio nemico confinante.'+(sel!=null?' Da: '+RS.N[sel]+'.':'');b='Vai allo spostamento';dis=false}
   else{t='Spostamento: sposta 1 armata tra territori tuoi confinanti (chiude il turno).';b='Fine turno';dis=false}
   $('st').textContent=t;$('nx').textContent=b;$('nx').disabled=dis;$('nx').hidden=!b;
   $('lg').innerHTML=G.log.slice(-5).reverse().join('<br>');
 }
+function join(){
+  const nm=$('nm').value.trim();if(!nm)return;
+  if(typeof io=='undefined'){$('oe').textContent='Server non raggiungibile: apri il sito dal server.';return}
+  try{localStorage.setItem('rk-nome',nm)}catch(e){}
+  net=io('/risiko');
+  net.on('connect',()=>net.emit('join',nm));
+  net.on('joined',n=>mine=n);
+  net.on('err',m=>{$('oe').textContent=m;net.disconnect();net=null});
+  net.on('lobby',l=>{
+    $('oe').textContent='';$('jb').hidden=true;$('lb').hidden=false;
+    $('lp').textContent='In stanza: '+l.players.map(q=>q.name+(q.disc?' ↻':'')).join(', ');
+    const h=l.host==mine;$('hc').hidden=!h||l.running;$('hw').hidden=h||l.running;
+    if(!l.running){G=null;$('g').hidden=true;$('s').hidden=false}
+  });
+  net.on('state',s=>{G=s;$('s').hidden=true;$('g').hidden=false;$('rs').hidden=G.win==null;draw()});
+}
+try{$('nm').value=localStorage.getItem('rk-nome')||''}catch(e){}
 </script>
 </body>
 </html>
