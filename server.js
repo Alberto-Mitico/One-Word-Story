@@ -1,143 +1,105 @@
-const express = require("express");
-const app = express();
-const http = require("http").createServer(app);
-const io = require("socket.io")(http);
-const PORT = process.env.PORT || 3000;
+const R = require("./public/risiko-engine.js");
+const GRACE = 300000; // 5 minuti, come One Word Story
 
-app.use(express.static("public"));
-require("./risiko-server")(io);
+module.exports = (io) => {
+  const ns = io.of("/risiko");
+  let lobby = []; // { id, name, disc }  (il primo è l’host)
+  let G = null;
+  let T;
+  const timers = {};
 
-let players = [];   // { id, name, disconnected }
-let story = [];
-let turn = 0;
-let lastAuthor = ""; // nome di chi ha scritto l'ultima parola
+  const idx = (name) => (G ? G.p.findIndex((p) => p.name === name && !p.bot) : -1);
+  const lob = () => ns.emit("lobby", {
+    players: lobby.map((p) => ({ name: p.name, disc: !!p.disc })),
+    host: lobby[0]?.name,
+    running: !!G,
+  });
+  // Ogni giocatore riceve lo stato con la sola sua missione
+  const send = () => {
+    if (!G) return;
+    lobby.forEach((l) => {
+      const i = idx(l.name);
+      if (i >= 0 && l.id) ns.to(l.id).emit("state", R.view(G, i));
+    });
+  };
+  const loop = () => {
+    clearTimeout(T);
+    if (!G || G.win != null || !G.p[G.cur].bot) return;
+    T = setTimeout(() => { R.botStep(G); send(); loop(); }, R.DELAY);
+  };
+  const ok = (v) => Number.isInteger(v) && v >= 0 && v < R.N.length;
 
-const reconnectTimers = {};
-const RECONNECT_GRACE = 300000; // 5 minuti
+  ns.on("connection", (socket) => {
+    let me = null;
+    const mine = () =>
+      G && G.win == null && me && G.p[G.cur].name === me && !G.p[G.cur].bot &&
+      lobby.find((p) => p.name === me)?.id === socket.id;
 
-// Invia lo stato completo a tutti
-function broadcastState() {
-  io.emit("players", players.map(p => ({ name: p.name, disconnected: p.disconnected })));
-  io.emit("turn", players[turn]?.name);
-  io.emit("story", { words: story, lastAuthor });
-}
-
-// Avanza il turno saltando i disconnessi
-function advanceTurn() {
-  let next = (turn + 1) % players.length;
-  let attempts = 0;
-  while (players[next]?.disconnected && attempts < players.length) {
-    next = (next + 1) % players.length;
-    attempts++;
-  }
-  turn = next;
-}
-
-io.on("connection", (socket) => {
-
-  // ── Entrata in partita ──
-  socket.on("join", (name) => {
-    const existing = players.find(p => p.name === name);
-    if (existing) {
-      if (reconnectTimers[name]) {
-        clearTimeout(reconnectTimers[name]);
-        delete reconnectTimers[name];
+    socket.on("join", (raw) => {
+      const name = String(raw || "").replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 16);
+      if (!name) return socket.emit("err", "Nome non valido");
+      let e = lobby.find((p) => p.name === name);
+      if (!e) {
+        if (G) return socket.emit("err", "Partita già iniziata");
+        if (lobby.length >= 6) return socket.emit("err", "Stanza piena (massimo 6)");
+        e = { name };
+        lobby.push(e);
       }
-      existing.id = socket.id;
-      existing.disconnected = false;
-    } else {
-      players.push({ id: socket.id, name, disconnected: false });
-    }
-    broadcastState();
-  });
+      clearTimeout(timers[name]);
+      delete timers[name];
+      e.id = socket.id;
+      e.disc = false;
+      me = name;
+      socket.emit("joined", name);
+      lob();
+      send();
+    });
 
-  // ── Chat libera ──
-  socket.on("chat", ({ name, text }) => {
-    if (!name || typeof text !== "string") return;
-    const clean = text.trim();
-    if (!clean) return;
-    io.emit("chat", { name, text: clean, time: Date.now() });
-  });
+    socket.on("start", ({ n, d } = {}) => {
+      if (G || !me || lobby[0]?.name !== me) return;
+      n = Math.min(6, Math.max(3, lobby.length, +n || 3));
+      d = [0, 1, 2].includes(+d) ? +d : 1;
+      G = R.newGame(n, d, lobby.map((p) => p.name));
+      lob();
+      send();
+      loop();
+    });
 
-  // ── Invio parola ──
-  socket.on("word", (word) => {
-    if (players[turn]?.id !== socket.id) return;
-    if (typeof word !== "string") return;
-    const clean = word.trim();
-    if (!clean) return;
+    socket.on("place", (i) => { if (mine() && ok(i)) { R.place(G, i); send(); } });
+    socket.on("attack", (t) => {
+      if (mine() && Array.isArray(t) && ok(t[0]) && ok(t[1])) { R.attack(G, t[0], t[1]); send(); }
+    });
+    socket.on("fortify", (t) => {
+      if (mine() && Array.isArray(t) && ok(t[0]) && ok(t[1])) { R.fortify(G, t[0], t[1]); send(); loop(); }
+    });
+    socket.on("next", () => { if (mine()) { R.next(G); send(); loop(); } });
 
-    const player = players[turn];
-    story.push(clean);
-    lastAuthor = player.name;
+    // Dopo la vittoria si torna alla stanza con gli stessi giocatori
+    socket.on("reset", () => {
+      if (!G || G.win == null || !me) return;
+      clearTimeout(T);
+      G = null;
+      lobby = lobby.filter((p) => !p.disc);
+      lob();
+    });
 
-    advanceTurn();
-
-    io.emit("story", { words: story, lastAuthor });
-    io.emit("turn", players[turn]?.name);
-  });
-
-  // ── Salta turno ──
-  socket.on("skip", () => {
-    if (players[turn]?.id !== socket.id) return;
-    advanceTurn();
-    io.emit("turn", players[turn]?.name);
-  });
-
-  // ── Annulla ultima parola ──
-  socket.on("undo", (name) => {
-    const player = players.find(p => p.id === socket.id);
-    if (!player || player.name !== name) return;
-    if (lastAuthor !== name) return;
-    if (story.length === 0) return;
-
-    story.pop();
-    lastAuthor = "";
-
-    // Ridà il turno a chi ha annullato
-    const idx = players.findIndex(p => p.name === name);
-    if (idx !== -1) turn = idx;
-
-    io.emit("story", { words: story, lastAuthor });
-    io.emit("turn", players[turn]?.name);
-  });
-
-  // ── Disconnessione ──
-  socket.on("disconnect", () => {
-    const player = players.find(p => p.id === socket.id);
-    if (!player) return;
-
-    player.disconnected = true;
-    io.emit("players", players.map(p => ({ name: p.name, disconnected: p.disconnected })));
-
-    // Il turno rimane sul giocatore disconnesso: si aspetta che si riconnetta.
-    // Il banner mostrerà il suo nome con l'icona ↻ finché non torna (o scade il grace period).
-
-    // Dopo il grace period, rimuove definitivamente
-    reconnectTimers[player.name] = setTimeout(() => {
-      const idx = players.findIndex(p => p.name === player.name);
-      if (idx === -1) return;
-
-      players.splice(idx, 1);
-      delete reconnectTimers[player.name];
-
-      if (players.length === 0) {
-        turn = 0;
-      } else {
-        if (idx <= turn) turn = Math.max(0, turn - 1);
-        turn = turn % players.length;
-        let attempts = 0;
-        while (players[turn]?.disconnected && attempts < players.length) {
-          turn = (turn + 1) % players.length;
-          attempts++;
+    socket.on("disconnect", () => {
+      const e = lobby.find((p) => p.name === me && p.id === socket.id);
+      if (!e) return;
+      e.disc = true;
+      lob();
+      // Il turno aspetta il giocatore; scaduti i 5 minuti, al suo posto gioca un bot
+      timers[e.name] = setTimeout(() => {
+        delete timers[e.name];
+        lobby = lobby.filter((p) => p !== e);
+        if (G) {
+          const i = idx(e.name);
+          if (i >= 0) { G.p[i].bot = true; G.log.push(e.name + " è uscito: gioca un bot"); }
+          if (!lobby.length) { G = null; clearTimeout(T); }
+          else { send(); loop(); }
         }
-      }
-
-      io.emit("players", players.map(p => ({ name: p.name, disconnected: p.disconnected })));
-      io.emit("turn", players[turn]?.name);
-    }, RECONNECT_GRACE);
+        lob();
+      }, GRACE);
+    });
   });
-});
-
-http.listen(PORT, () => {
-  console.log("Server avviato sulla porta " + PORT);
-});
+};
