@@ -5,6 +5,7 @@ const io = require("socket.io")(http);
 const PORT = process.env.PORT || 3000;
 
 app.use(express.static("public"));
+require("./risiko-server")(io);
 
 let players = [];   // { id, name, disconnected }
 let story = [];
