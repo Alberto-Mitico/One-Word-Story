@@ -1,232 +1,73 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Home</title>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --ink: #1a1208;
-      --paper: #f5f0e8;
-      --cream: #ede6d3;
-      --gold: #c8952a;
-      --rust: #8b3a1e;
-      --muted: #8a7d68;
-      --shadow: rgba(26,18,8,0.15);
-    }
-
-    body {
-      background: var(--paper);
-      color: var(--ink);
-      font-family: 'DM Mono', monospace;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 0 16px 60px;
-      background-image:
-        radial-gradient(ellipse at 20% 10%, rgba(200,149,42,0.08) 0%, transparent 50%),
-        radial-gradient(ellipse at 80% 90%, rgba(139,58,30,0.06) 0%, transparent 50%);
-    }
-
-    /* ── Navbar ── */
-    .navbar {
-      width: 100%;
-      max-width: 720px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 20px 0 0;
-    }
-
-    .nav-link {
-      font-family: 'DM Mono', monospace;
-      font-size: 11px;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      text-decoration: none;
-      color: var(--muted);
-      border-bottom: 2px solid transparent;
-      padding-bottom: 2px;
-      transition: color 0.15s, border-color 0.15s;
-    }
-
-    .nav-link:hover { color: var(--ink); border-color: var(--ink); }
-    .nav-link.active { color: var(--ink); border-color: var(--gold); }
-
-    /* ── Header ── */
-    header {
-      width: 100%;
-      max-width: 720px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 36px 0 32px;
-      border-bottom: 2px solid var(--ink);
-      margin-bottom: 40px;
-    }
-
-    .eyebrow {
-      font-size: 11px;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--gold);
-      margin-bottom: 10px;
-    }
-
-    h1 {
-      font-family: 'Playfair Display', serif;
-      font-size: clamp(40px, 8vw, 72px);
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: -0.02em;
-      text-align: center;
-    }
-
-    h1 em { font-style: italic; color: var(--gold); }
-
-    .subtitle {
-      font-size: 12px;
-      color: var(--muted);
-      letter-spacing: 0.08em;
-      margin-top: 12px;
-    }
-
-    /* ── Scelte ── */
-    .choices {
-      width: 100%;
-      max-width: 720px;
-      display: flex;
-      flex-direction: column;
-      gap: 32px;
-      padding-right: 6px;
-      animation: slideUp 0.4s ease both;
-    }
-
-    .card {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-      background: var(--cream);
-      border: 2px solid var(--ink);
-      border-radius: 2px;
-      padding: 32px;
-      box-shadow: 6px 6px 0 var(--ink);
-      color: inherit;
-      text-decoration: none;
-      transition: transform 0.12s, box-shadow 0.12s;
-    }
-
-    a.card:hover { transform: translate(3px, 3px); box-shadow: 3px 3px 0 var(--ink); }
-    a.card:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
-
-    .text { flex: 1 1 280px; }
-
-    .label {
-      font-size: 11px;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .card h2 {
-      font-family: 'Playfair Display', serif;
-      font-size: clamp(26px, 5vw, 34px);
-      font-weight: 700;
-      line-height: 1.1;
-      letter-spacing: -0.01em;
-      margin-bottom: 10px;
-    }
-
-    .card h2 em { font-style: italic; color: var(--gold); }
-
-    .desc { font-size: 12px; line-height: 1.7; color: var(--muted); max-width: 40ch; }
-
-    .btn {
-      font-size: 12px;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      border: 2px solid var(--ink);
-      background: var(--ink);
-      color: var(--paper);
-      padding: 12px 28px;
-      border-radius: 1px;
-      white-space: nowrap;
-      transition: background 0.15s, color 0.15s;
-    }
-
-    a.card:hover .btn { background: var(--gold); border-color: var(--gold); color: var(--ink); }
-
-    .soon { background: transparent; border: 2px dashed var(--muted); box-shadow: none; opacity: 0.8; }
-    .soon h2 { font-style: italic; color: var(--muted); }
-
-    footer {
-      margin-top: 60px; font-size: 10px; letter-spacing: 0.15em;
-      text-transform: uppercase; color: var(--muted); opacity: 0.6;
-    }
-
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(16px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .choices { animation: none; }
-      .card, .btn { transition: none; }
-      a.card:hover { transform: none; box-shadow: 6px 6px 0 var(--ink); }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosa facciamo oggi?</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1a1208;--paper:#f5f0e8;--cream:#ede6d3;--gold:#c8952a;--rust:#8b3a1e;--muted:#8a7d68}
+*{box-sizing:border-box;margin:0}
+body{font-family:'DM Mono',monospace;font-size:13px;line-height:1.6;color:var(--ink);min-height:100vh;background:radial-gradient(circle at 12% 8%,rgba(200,149,42,.14),transparent 45%),radial-gradient(circle at 88% 92%,rgba(139,58,30,.1),transparent 45%),var(--paper)}
+.bar{display:flex;gap:22px;padding:14px 20px;border-bottom:2px solid var(--ink);font-size:12px;letter-spacing:.15em;text-transform:uppercase}
+.bar a{color:var(--ink);text-decoration:none}
+.bar a:hover,.bar a.active{color:var(--gold)}
+.wrap{max-width:720px;margin:0 auto;padding:28px 16px 60px}
+header{border-bottom:2px solid var(--ink);padding-bottom:20px;margin-bottom:36px}
+.lab{color:var(--gold);font-size:12px;letter-spacing:.2em;text-transform:uppercase}
+h1{font-family:'Playfair Display',serif;font-size:44px;line-height:1.1;margin:4px 0}
+h1 em{color:var(--gold)}
+header p{color:var(--muted)}
+.card{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;background:var(--cream);border:2px solid var(--ink);border-radius:3px;box-shadow:6px 6px 0 var(--ink);padding:30px 32px;margin-bottom:30px;color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s;animation:slideUp .4s ease both}
+.card:nth-of-type(2){animation-delay:.08s}
+.card:nth-of-type(3){animation-delay:.16s}
+.card:hover{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--ink)}
+.card:hover .go{background:var(--gold);color:var(--ink)}
+.k{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.card h2{font-family:'Playfair Display',serif;font-size:34px;line-height:1.15;margin:4px 0 6px}
+.card h2 em{color:var(--gold)}
+.card p{color:var(--muted);max-width:290px;font-size:12.5px}
+.go{background:var(--ink);color:var(--paper);padding:14px 26px;border-radius:2px;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.2em;transition:background .15s,color .15s}
+.card:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+@keyframes slideUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.card{animation:none;transition:none}}
+</style>
 </head>
 <body>
-
-<nav class="navbar">
-  <a href="index.html" class="nav-link active">Home</a>
-  <a href="antologia.html" class="nav-link">Antologia</a>
-</nav>
-
+<nav class="bar"><a class="active" href="index.html">Home</a><a href="antologia.html">Antologia</a></nav>
+<div class="wrap">
 <header>
-  <p class="eyebrow">Benvenuto</p>
+  <div class="lab">Giochi tra amici</div>
   <h1>Cosa facciamo <em>oggi</em>?</h1>
-  <p class="subtitle">Scegli da dove iniziare</p>
+  <p>Scegli un gioco e chiama gli amici.</p>
 </header>
 
-<main class="choices">
-
-  <a class="card" href="OneWordStory.html">
-    <div class="text">
-      <p class="label">Gioco di gruppo</p>
-      <h2>One <em>Word</em> Story</h2>
-      <p class="desc">Scrivete una storia insieme, una parola a testa.</p>
-    </div>
-    <span class="btn">Gioca →</span>
-  </a>
-
-  <a class="card" href="preferiresti.html">
-    <div class="text">
-      <p class="label">Ogni giorno</p>
-      <h2>Il <em>preferiresti</em> del giorno</h2>
-      <p class="desc">Una nuova domanda ogni giorno. Tu cosa scegli?</p>
-    </div>
-    <span class="btn">Leggi →</span>
-  </a>
-
-  <div class="card soon">
-    <div class="text">
-      <p class="label">Presto</p>
-      <h2>Prossimamente</h2>
-      <p class="desc">Qui arriverà qualcosa di nuovo.</p>
-    </div>
+<a class="card" href="OneWordStory.html">
+  <div>
+    <div class="k">Gioco di gruppo</div>
+    <h2>One <em>Word</em> Story</h2>
+    <p>Scrivete una storia insieme, una parola a testa.</p>
   </div>
+  <span class="go">Gioca →</span>
+</a>
 
-</main>
+<a class="card" href="preferiresti.html">
+  <div>
+    <div class="k">Ogni giorno</div>
+    <h2>Il <em>preferiresti</em> del giorno</h2>
+    <p>Una nuova domanda ogni giorno. Tu cosa scegli?</p>
+  </div>
+  <span class="go">Leggi →</span>
+</a>
 
-<footer>Giochi tra amici</footer>
-
+<a class="card" href="risiko.html">
+  <div>
+    <div class="k">Gioco da tavolo</div>
+    <h2>Ri<em>siko</em></h2>
+    <p>Missione segreta, contro i bot o online con gli amici.</p>
+  </div>
+  <span class="go">Gioca →</span>
+</a>
+</div>
 </body>
 </html>
